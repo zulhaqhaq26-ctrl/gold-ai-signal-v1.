@@ -15,10 +15,6 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Extract Android ZIP
-        run: |
-          unzip -o GOLD_AI_SIGNAL_V1_android_source.zip -d extracted
-
       - name: Setup Java
         uses: actions/setup-java@v4
         with:
@@ -27,15 +23,35 @@ jobs:
 
       - name: Setup Gradle
         uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+
+      - name: Extract Android ZIP
+        run: |
+          ZIP_FILE=$(find . -maxdepth 1 -iname "*.zip" -print -quit)
+          if [ -z "$ZIP_FILE" ]; then
+            echo "Android ZIP not found"
+            exit 1
+          fi
+          mkdir -p android-source
+          unzip -q "$ZIP_FILE" -d android-source
+
+      - name: Find Android project
+        run: |
+          SETTINGS=$(find android-source -type f \( -name "settings.gradle.kts" -o -name "settings.gradle" \) -print -quit)
+          if [ -z "$SETTINGS" ]; then
+            echo "Gradle settings file not found"
+            exit 1
+          fi
+          PROJECT_DIR=$(dirname "$SETTINGS")
+          echo "PROJECT_DIR=$PROJECT_DIR" >> "$GITHUB_ENV"
 
       - name: Build APK
-        run: |
-          cd extracted
-          chmod +x gradlew || true
-          gradle assembleDebug
+        run: gradle -p "$PROJECT_DIR" assembleDebug
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
-          name: GOLD-AI-SIGNAL-APK
-          path: extracted/**/build/outputs/apk/debug/*.apk
+          name: GOLD-AI-SIGNAL-V1-APK
+          path: android-source/**/app/build/outputs/apk/debug/*.apk
+          if-no-files-found: error
